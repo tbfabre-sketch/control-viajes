@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Viajes</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#1e3a8a">
+<style>
+* { box-sizing: border-box; margin:0; padding:0; }
+body { font-family: Arial, Helvetica, sans-serif; background:#f1f5f9; color:#1e293b; }
+.screen { display:none; min-height:100vh; padding:20px; }
+.screen.active { display:block; }
+.card { background:#fff; border-radius:12px; padding:20px; max-width:420px; margin:30px auto; box-shadow:0 2px 8px rgba(0,0,0,0.1); }
+h1,h2 { color:#1e3a8a; margin-bottom:15px; text-align:center; }
+.tabs { display:flex; margin-bottom:20px; border-bottom:2px solid #e2e8f0; }
+.tab-btn { flex:1; padding:10px; text-align:center; background:none; border:none; font-size:16px; font-weight:bold; color:#94a3b8; cursor:pointer; border-bottom:3px solid transparent; }
+.tab-btn.active { color:#1e3a8a; border-bottom:3px solid #1e3a8a; }
+.form-group { margin-bottom:15px; }
+label { display:block; margin-bottom:5px; font-weight:bold; font-size:14px; }
+input, select, textarea { width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:16px; }
+.btn { display:block; width:100%; padding:14px; margin-top:10px; border:none; border-radius:8px; font-size:17px; font-weight:bold; cursor:pointer; color:#fff; background:#1e3a8a; }
+.btn:active { opacity:0.85; }
+.btn-secundario { background:#64748b; }
+.btn-peligro { background:#dc2626; }
+.btn-exito { background:#16a34a; }
+.mensaje { padding:10px; border-radius:8px; margin-bottom:15px; font-size:14px; display:none; }
+.mensaje.error { background:#fee2e2; color:#991b1b; display:block; }
+.mensaje.exito { background:#dcfce7; color:#166534; display:block; }
+.timer { font-size:48px; font-weight:bold; text-align:center; color:#1e3a8a; margin:30px 0; }
+.info-row { display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid #e2e8f0; }
+.info-row span:first-child { color:#64748b; }
+.info-row span:last-child { font-weight:bold; }
+.historial-item { background:#fff; border-radius:10px; padding:15px; margin-bottom:10px; box-shadow:0 1px 4px rgba(0,0,0,0.08); }
+.loading-spinner { text-align:center; padding:50px; font-size:18px; color:#1e3a8a; }
+</style>
+</head>
+<body>
+
+<div id="screen-loading" class="screen active">
+  <div class="loading-spinner">⏳ Cargando...</div>
+</div>
+
+<div id="screen-auth" class="screen">
+  <div class="card">
+    <h1>🚚 Control de Viajes</h1>
+    <div class="tabs">
+      <button class="tab-btn active" id="tab-ingresar" onclick="cambiarTab('ingresar')">Ingresar</button>
+      <button class="tab-btn" id="tab-registrar" onclick="cambiarTab('registrar')">Registrarme</button>
+    </div>
+    <div id="auth-mensaje-error" class="mensaje error"></div>
+    <div id="auth-mensaje-exito" class="mensaje exito"></div>
+
+    <div id="form-ingresar">
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="input-login-email" placeholder="tu@email.com">
+      </div>
+      <div class="form-group">
+        <label>Contraseña</label>
+        <input type="password" id="input-login-password" placeholder="••••••••">
+      </div>
+      <button class="btn" onclick="login()">Ingresar</button>
+    </div>
+
+    <div id="form-registrar" style="display:none;">
+      <div class="form-group">
+        <label>Nombre completo</label>
+        <input type="text" id="input-reg-nombre" placeholder="Juan Pérez">
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="input-reg-email" placeholder="tu@email.com">
+      </div>
+      <div class="form-group">
+        <label>Contraseña</label>
+        <input type="password" id="input-reg-password" placeholder="Mínimo 6 caracteres">
+      </div>
+      <button class="btn" onclick="registrar()">Crear cuenta</button>
+    </div>
+  </div>
+</div>
+
+<div id="screen-home" class="screen">
+  <div class="card">
+    <h2 id="home-bienvenida">Hola 👋</h2>
+    <button class="btn" onclick="iniciarViaje()">▶️ Iniciar Viaje</button>
+    <button class="btn btn-secundario" onclick="irHistorial()">📋 Ver Historial</button>
+    <button class="btn btn-peligro" onclick="cerrarSesion()">Cerrar sesión</button>
+  </div>
+</div>
+
+<div id="screen-viaje" class="screen">
+  <div class="card">
+    <h2>Viaje en curso</h2>
+    <p style="text-align:center;color:#64748b;">Origen: <strong id="viaje-origen">-</strong></p>
+    <p style="text-align:center;margin-top:20px;">Tiempo en viaje</p>
+    <div class="timer" id="timer-display">00:00:00</div>
+    <button class="btn" onclick="finalizarViaje()">⏹️ Finalizar Viaje</button>
+    <button class="btn btn-peligro" onclick="cancelarViaje()">Cancelar viaje</button>
+  </div>
+</div>
+
+<div id="screen-confirmar" class="screen">
+  <div class="card">
+    <h2>Confirmar Viaje</h2>
+    <div id="confirmar-mensaje-error" class="mensaje error"></div>
+    <div class="info-row"><span>Origen</span><span id="confirmar-origen">-</span></div>
+    <div class="info-row"><span>Destino</span><span id="confirmar-destino">-</span></div>
+    <div class="info-row"><span>Hora partida</span><span id="confirmar-hora-partida">-</span></div>
+    <div class="info-row"><span>Hora llegada</span><span id="confirmar-hora-llegada">-</span></div>
+    <div class="info-row"><span>Kilómetros</span><span id="confirmar-km">-</span></div>
+
+    <button class="btn btn-secundario" onclick="toggleCorreccion()">❌ Corregir Origen / Destino</button>
+
+    <div id="correccion-panel" style="display:none;margin-top:15px;">
+      <div class="form-group">
+        <label>Origen correcto</label>
+        <select id="select-origen-correccion" onchange="recalcularKmManual()"></select>
+      </div>
+      <div class="form-group">
+        <label>Destino correcto</label>
+        <select id="select-destino-correccion" onchange="recalcularKmManual()"></select>
+      </div>
+    </div>
+
+    <div class="form-group" style="margin-top:15px;">
+      <label>Comentario (opcional)</label>
+      <textarea id="input-comentario" rows="3" placeholder="Ej: desvío por corte de ruta"></textarea>
+    </div>
+
+    <button class="btn btn-exito" onclick="guardarViaje()">💾 Guardar Viaje</button>
+    <button class="btn btn-peligro" onclick="cancelarViaje()">Cancelar</button>
+  </div>
+</div>
+
+<div id="screen-historial" class="screen">
+  <div class="card">
+    <h2>Mi Historial</h2>
+    <button class="btn btn-secundario" onclick="mostrarPantalla('screen-home')">← Volver</button>
+    <div id="historial-lista" style="margin-top:15px;"></div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyC_7KYZozg7cgZ8CLBNJW9NgJ-8tFwSz-8",
+  authDomain: "control-de-viajes-25871.firebaseapp.com",
+  projectId: "control-de-viajes-25871",
+  storageBucket: "control-de-viajes-25871.firebasestorage.app",
+  messagingSenderId: "351254429793",
+  appId: "1:351254429793:web:9ce02b97df1e75a62c6a20"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+const CIUDADES = ["Buenos Aires","Córdoba","Rosario","Mendoza","La Plata","Mar del Plata","Santa Fe","Tucumán","Salta","Neuquén"];
+
+const CITY_COORDS = {
+  "Buenos Aires": [-34.6037, -58.3816],
+  "Córdoba": [-31.4201, -64.1888],
+  "Rosario": [-32.9442, -60.6505],
+  "Mendoza": [-32.8895, -68.8458],
+  "La Plata": [-34.9215, -57.9545],
+  "Mar del Plata": [-38.0055, -57.5426],
+  "Santa Fe": [-31.6107, -60.6973],
+  "Tucumán": [-26.8083, -65.2176],
+  "Salta": [-24.7859, -65.4117],
+  "Neuquén": [-38.9516, -68.0591]
+};
+
+const DISTANCIAS = {};
+function setDist(a, b, km) {
+  DISTANCIAS[a + "|" + b] = km;
+  DISTANCIAS[b + "|" + a] = km;
+}
+setDist("Buenos Aires","Córdoba",700);
+setDist("Buenos Aires","Rosario",300);
+setDist("Buenos Aires","Mendoza",1050);
+setDist("Buenos Aires","La Plata",60);
+setDist("Buenos Aires","Mar del Plata",400);
+setDist("Buenos Aires","Santa Fe",470);
+setDist("Buenos Aires","Tucumán",1310);
+setDist("Buenos Aires","Salta",1600);
+setDist("Buenos Aires","Neuquén",1150);
+setDist("Córdoba","Rosario",400);
+setDist("Córdoba","Mendoza",650);
+setDist("Córdoba","La Plata",740);
+setDist("Córdoba","Mar del Plata",850);
+setDist("Córdoba","Santa Fe",400);
+setDist("Córdoba","Tucumán",600);
+setDist("Córdoba","Salta",950);
+setDist("Córdoba","Neuquén",1000);
+setDist("Rosario","Mendoza",850);
+setDist("Rosario","La Plata",350);
+setDist("Rosario","Mar del Plata",600);
+setDist("Rosario","Santa Fe",170);
+setDist("Rosario","Tucumán",1000);
+setDist("Rosario","Salta",1300);
+setDist("Rosario","Neuquén",1200);
+setDist("Mendoza","La Plata",1100);
+setDist("Mendoza","Mar del Plata",1300);
+setDist("Mendoza","Santa Fe",800);
+setDist("Mendoza","Tucumán",1000);
+setDist("Mendoza","Salta",1250);
+setDist("Mendoza","Neuquén",550);
+setDist("La Plata","Mar del Plata",350);
+setDist("La Plata","Santa Fe",520);
+setDist("La Plata","Tucumán",1350);
+setDist("La Plata","Salta",1650);
+setDist("La Plata","Neuquén",1200);
+setDist("Mar del Plata","Santa Fe",650);
+setDist("Mar del Plata","Tucumán",1600);
+setDist("Mar del Plata","Salta",1900);
+setDist("Mar del Plata","Neuquén",950);
+setDist("Santa Fe","Tucumán",900);
+setDist("Santa Fe","Salta",1200);
+setDist("Santa Fe","Neuquén",1250);
+setDist("Tucumán","Salta",300);
+setDist("Tucumán","Neuquén",1600);
+setDist("Salta","Neuquén",1800);
+
+let currentUser = null;
+let currentUserData = null;
+let viajeActivo = null;
+let viajeTemp = null;
+let timerInterval = null;
+
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)*Math.sin(dLat/2) +
+            Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*
+            Math.sin(dLon/2)*Math.sin(dLon/2);
+  const c = 2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+function ciudadMasCercana(lat, lon) {
+  let mejorCiudad = CIUDADES[0];
+  let mejorDist = Infinity;
+  for (const ciudad of CIUDADES) {
+    const coords = CITY_COORDS[ciudad];
+    const d = haversine(lat, lon, coords[0], coords[1]);
+    if (d < mejorDist) {
+      mejorDist = d;
+      mejorCiudad = ciudad;
+    }
+  }
+  return mejorCiudad;
+}
+
+function obtenerDistancia(origen, destino) {
+  if (origen === destino) return 0;
+  const directa = DISTANCIAS[origen + "|" + destino];
+  if (directa !== undefined) return directa;
+  const c1 = CITY_COORDS[origen];
+  const c2 = CITY_COORDS[destino];
+  return Math.round(haversine(c1[0], c1[1], c2[0], c2[1]) * 1.3);
+}
+
+function obtenerUbicacion() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject("Tu dispositivo no soporta GPS");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      err => reject("No se pudo obtener tu ubicación. Activá el GPS y dale permiso a la app."),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+}
+
+function mostrarPantalla(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function cambiarTab(tab) {
+  ocultarMensajes();
+  if (tab === "ingresar") {
+    document.getElementById("tab-ingresar").classList.add("active");
+    document.getElementById("tab-registrar").classList.remove("active");
+    document.getElementById("form-ingresar").style.display = "block";
+    document.getElementById("form-registrar").style.display = "none";
+  } else {
+    document.getElementById("tab-registrar").classList.add("active");
+    document.getElementById("tab-ingresar").classList.remove("active");
+    document.getElementById("form-registrar").style.display = "block";
+    document.getElementById("form-ingresar").style.display = "none";
+  }
+}
+
+function ocultarMensajes() {
+  document.querySelectorAll(".mensaje").forEach(m => {
+    m.style.display = "none";
+    m.textContent = "";
+  });
+}
+
+function mostrarError(msg) {
+  ocultarMensajes();
+  const activo = document.querySelector(".screen.active");
+  const box = activo.querySelector(".mensaje.error");
+  if (box) {
+    box.textContent = "⚠️ " + msg;
+    box.style.display = "block";
+  }
+}
+
+function mostrarExito(msg) {
+  ocultarMensajes();
+  const activo = document.querySelector(".screen.active");
+  const box = activo.querySelector(".mensaje.exito");
+  if (box) {
+    box.textContent = "✅ " + msg;
+    box.style.display = "block";
+  }
+}
+
+function mapearErrorFirebase(code) {
+  const errores = {
+    "auth/email-already-in-use": "Ese email ya está registrado",
+    "auth/invalid-email": "El email no es válido",
+    "auth/weak-password": "La contraseña debe tener al menos 6 caracteres",
+    "auth/user-not-found": "No existe una cuenta con ese email",
+    "auth/wrong-password": "Contraseña incorrecta",
+    "auth/invalid-credential": "Email o contraseña incorrectos",
+    "auth/too-many-requests": "Demasiados intentos. Esperá unos minutos."
+  };
+  return errores[code] || "Ocurrió un error. Intentá de nuevo.";
+}
+
+function login() {
+  ocultarMensajes();
+  const email = document.getElementById("input-login-email").value.trim();
+  const password = document.getElementById("input-login-password").value;
+  if (!email || !password) { mostrarError("Completá email y contraseña"); return; }
+  auth.signInWithEmailAndPassword(email, password)
+    .catch(err => mostrarError(mapearErrorFirebase(err.code)));
+}
+
+function registrar() {
+  ocultarMensajes();
+  const nombre = document.getElementById("input-reg-nombre").value.trim();
+  const email = document.getElementById("input-reg-email").value.trim();
+  const password = document.getElementById("input-reg-password").value;
+  if (!nombre || !email || !password) { mostrarError("Completá todos los campos"); return; }
+  if (password.length < 6) { mostrarError("La contraseña debe tener al menos 6 caracteres"); return; }
+  auth.createUserWithEmailAndPassword(email, password)
+    .then(cred => {
+      return db.collection("usuarios").doc(cred.user.uid).set({
+        nombre: nombre,
+        email: email,
+        rol: "chofer"
+      });
+    })
+    .catch(err => mostrarError(mapearErrorFirebase(err.code)));
+}
+
+function cerrarSesion() {
+  if (viajeActivo) {
+    if (!confirm("Tenés un viaje en curso. ¿Seguro que querés cerrar sesión?")) return;
+  }
+  auth.signOut();
+}
+
+auth.onAuthStateChanged(user => {
+  if (user) {
+    currentUser = user;
+    db.collection("usuarios").doc(user.uid).get().then(doc => {
+      if (doc.exists) {
+        currentUserData = doc.data();
+        document.getElementById("home-bienvenida").textContent = "Hola, " + currentUserData.nombre + " 👋";
+        revisarViajeGuardado();
+      } else {
+        mostrarError("No se encontró tu perfil de usuario");
+        auth.signOut();
+      }
+    });
+  } else {
+    currentUser = null;
+    currentUserData = null;
+    mostrarPantalla("screen-auth");
+  }
+});
+
+function revisarViajeGuardado() {
+  const guardado = localStorage.getItem("cv_viaje_activo");
+  if (guardado) {
+    viajeActivo = JSON.parse(guardado);
+    document.getElementById("viaje-origen").textContent = viajeActivo.origen;
+    mostrarPantalla("screen-viaje");
+    iniciarTimer();
+  } else {
+    mostrarPantalla("screen-home");
+  }
+}
+
+function iniciarViaje() {
+  ocultarMensajes();
+  obtenerUbicacion()
+    .then(coords => {
+      const origen = ciudadMasCercana(coords.lat, coords.lon);
+      viajeActivo = {
+        origen: origen,
+        hora_partida: Date.now(),
+        lat: coords.lat,
+        lon: coords.lon
+      };
+      localStorage.setItem("cv_viaje_activo", JSON.stringify(viajeActivo));
+      document.getElementById("viaje-origen").textContent = origen;
+      mostrarPantalla("screen-viaje");
+      iniciarTimer();
+    })
+    .catch(msg => mostrarError(msg));
+}
+
+function iniciarTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    const segundos = Math.floor((Date.now() - viajeActivo.hora_partida) / 1000);
+    const h = Math.floor(segundos / 3600);
+    const m = Math.floor((segundos % 3600) / 60);
+    const s = segundos % 60;
+    const pad = n => n.toString().padStart(2, "0");
+    document.getElementById("timer-display").textContent = pad(h) + ":" + pad(m) + ":" + pad(s);
+  }, 1000);
+}
+
+function formatearHora(timestamp) {
+  const d = new Date(timestamp);
+  const pad = n => n.toString().padStart(2, "0");
+  return pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+
+function finalizarViaje() {
+  ocultarMensajes();
+  obtenerUbicacion()
+    .then(coords => {
+      const destino = ciudadMasCercana(coords.lat, coords.lon);
+      const horaLlegada = Date.now();
+      const km = obtenerDistancia(viajeActivo.origen, destino);
+      viajeTemp = {
+        origen: viajeActivo.origen,
+        destino: destino,
+        hora_partida: viajeActivo.hora_partida,
+        hora_llegada: horaLlegada,
+        km: km,
+        km_original: km
+      };
+      if (timerInterval) clearInterval(timerInterval);
+      mostrarPantallaConfirmar();
+    })
+    .catch(msg => mostrarError(msg));
+}
+
+function mostrarPantallaConfirmar() {
+  document.getElementById("confirmar-origen").textContent = viajeTemp.origen;
+  document.getElementById("confirmar-destino").textContent = viajeTemp.destino;
+  document.getElementById("confirmar-hora-partida").textContent = formatearHora(viajeTemp.hora_partida);
+  document.getElementById("confirmar-hora-llegada").textContent = formatearHora(viajeTemp.hora_llegada);
+  document.getElementById("confirmar-km").textContent = viajeTemp.km + " km";
+  document.getElementById("correccion-panel").style.display = "none";
+  document.getElementById("input-comentario").value = "";
+
+  const selOrigen = document.getElementById("select-origen-correccion");
+  const selDestino = document.getElementById("select-destino-correccion");
+  selOrigen.innerHTML = "";
+  selDestino.innerHTML = "";
+  CIUDADES.forEach(ciudad => {
+    const op1 = document.createElement("option");
+    op1.value = ciudad;
+    op1.textContent = ciudad;
+    if (ciudad === viajeTemp.origen) op1.selected = true;
+    selOrigen.appendChild(op1);
+
+    const op2 = document.createElement("option");
+    op2.value = ciudad;
+    op2.textContent = ciudad;
+    if (ciudad === viajeTemp.destino) op2.selected = true;
+    selDestino.appendChild(op2);
+  });
+
+  mostrarPantalla("screen-confirmar");
+}
+
+function toggleCorreccion() {
+  const panel = document.getElementById("correccion-panel");
+  panel.style.display = panel.style.display === "none" ? "block" : "none";
+}
+
+function recalcularKmManual() {
+  const origen = document.getElementById("select-origen-correccion").value;
+  const destino = document.getElementById("select-destino-correccion").value;
+  const km = obtenerDistancia(origen, destino);
+  viajeTemp.origen = origen;
+  viajeTemp.destino = destino;
+  viajeTemp.km = km;
+  document.getElementById("confirmar-origen").textContent = origen;
+  document.getElementById("confirmar-destino").textContent = destino;
+  document.getElementById("confirmar-km").textContent = km + " km";
+}
+
+function guardarViaje() {
+  ocultarMensajes();
+  const comentario = document.getElementById("input-comentario").value.trim();
+  const fecha = new Date(viajeTemp.hora_partida);
+  const fechaStr = fecha.getFullYear() + "-" +
+    (fecha.getMonth()+1).toString().padStart(2,"0") + "-" +
+    fecha.getDate().toString().padStart(2,"0");
+
+  db.collection("viajes").add({
+    id_usuario: currentUser.uid,
+    fecha: fechaStr,
+    hora_partida: formatearHora(viajeTemp.hora_partida),
+    hora_llegada: formatearHora(viajeTemp.hora_llegada),
+    origen: viajeTemp.origen,
+    destino: viajeTemp.destino,
+    km: viajeTemp.km,
+    km_original: viajeTemp.km_original,
+    comentario: comentario || null,
+    editado_por_admin: false,
+    fecha_edicion: null,
+    creado: firebase.firestore.FieldValue.serverTimestamp()
+  })
+  .then(() => {
+    localStorage.removeItem("cv_viaje_activo");
+    viajeActivo = null;
+    viajeTemp = null;
+    mostrarPantalla("screen-home");
+    mostrarExito("Viaje guardado correctamente");
+  })
+  .catch(err => mostrarError("No se pudo guardar el viaje. Revisá tu conexión."));
+}
+
+function cancelarViaje() {
+  if (!confirm("¿Seguro? Esta acción no se puede deshacer.")) return;
+  if (timerInterval) clearInterval(timerInterval);
+  localStorage.removeItem("cv_viaje_activo");
+  viajeActivo = null;
+  viajeTemp = null;
+  mostrarPantalla("screen-home");
+}
+
+function irHistorial() {
+  ocultarMensajes();
+  const lista = document.getElementById("historial-lista");
+  lista.innerHTML = "<p>Cargando...</p>";
+  mostrarPantalla("screen-historial");
+
+  db.collection("viajes")
+    .where("id_usuario", "==", currentUser.uid)
+    .orderBy("fecha", "desc")
+    .get()
+    .then(snapshot => {
+      if (snapshot.empty) {
+        lista.innerHTML = "<p style='text-align:center;color:#64748b;'>Todavía no tenés viajes registrados</p>";
+        return;
+      }
+      lista.innerHTML = "";
+      snapshot.forEach(doc => {
+        const v = doc.data();
+        const item = document.createElement("div");
+        item.className = "historial-item";
+        item.innerHTML =
+          "<div class='info-row'><span>📅 " + v.fecha + "</span><span>" + v.km + " km</span></div>" +
+          "<div class='info-row'><span>" + v.origen + " → " + v.destino + "</span><span></span></div>" +
+          "<div class='info-row'><span>🕐 " + v.hora_partida + " - " + v.hora_llegada + "</span><span></span></div>" +
+          (v.comentario ? "<div class='info-row'><span>💬 " + v.comentario + "</span><span></span></div>" : "");
+        lista.appendChild(item);
+      });
+    })
+    .catch(err => {
+      lista.innerHTML = "<p style='text-align:center;color:#dc2626;'>Error al cargar el historial</p>";
+    });
+}
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
